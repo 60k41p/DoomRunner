@@ -10,10 +10,12 @@
 #include "Utils/DoomModBundles.hpp"  // fileSuffix
 #include "Utils/FileSystemUtils.hpp"
 #include "Utils/LangUtils.hpp"
+#include "Utils/ZipReader.hpp"       // hasAnyOfFilesInsideZip
 
 #include <QHash>
 #include <QSet>
 #include <QFileInfo>
+#include <QDateTime>
 #include <QRegularExpression>
 
 
@@ -91,10 +93,38 @@ bool isZip( const QFileInfo & file )
 	return zipSuffixes.contains( suffix ) || suffix == "ipk3";
 }
 
+// pk3 archives are usually mods, but the ZDoom family of engines also accepts some of them as IWADs,
+// recognized by their content: a lump named IWADINFO makes the archive an IWAD by itself (this lump is
+// also required from archives using the special ipk3 suffix), and some games are recognized by a lump
+// the engine checks for, e.g. SMOOSHED, which WadSmoosh puts into every archive it produces.
+// The verdicts are cached per file (only the directory of the zip is read to get them),
+// because a directory scan calls this for every archive it encounters.
+// NOTE: only called from the GUI thread (directory scans)
+static QHash< QString, QPair< qint64, bool > > archiveIWADVerdicts;  // file path -> last modified, is IWAD
+
+static bool isArchiveIWAD( const QFileInfo & file )
+{
+	QStringList signatureLumps = { "IWADINFO", "IWADINFO.txt" };
+	if (file.suffix().compare( "ipk3", Qt::CaseInsensitive ) != 0)  // an ipk3 archive is only an IWAD if it is self-describing
+		signatureLumps += { "SMOOSHED", "SMOOSHED.txt" };
+
+	auto lastModified = file.lastModified().toSecsSinceEpoch();
+	auto cached = archiveIWADVerdicts.constFind( file.filePath() );
+	if (cached != archiveIWADVerdicts.constEnd() && cached->first == lastModified)
+		return cached->second;
+
+	bool isIWAD = hasAnyOfFilesInsideZip( file.filePath(), signatureLumps );
+	archiveIWADVerdicts.insert( file.filePath(), qMakePair( lastModified, isIWAD ) );
+	return isIWAD;
+}
+
 bool canBeIWAD( const QFileInfo & file )
 {
-	// given that this is called every tick on potentially large number of files, it should better be a hash search
-	return possibleIWADSuffixes_set.contains( file.suffix().toLower() );
+	const QString suffix = file.suffix().toLower();
+	if (suffix == "pk3" || suffix == "pkz" || suffix == "zip" || suffix == "ipk3")
+		return isArchiveIWAD( file );
+	// given that this is called on a potentially large number of files, the rest should better be a hash search
+	return possibleIWADSuffixes_set.contains( suffix );
 }
 
 

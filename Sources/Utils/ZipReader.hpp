@@ -28,5 +28,9 @@ using UncertainFileContent = ValueOrError<QByteArray, ReadStatus, ReadStatus::Su
   * but InfoNotPresent when none of the innerFileNames is found. */
 UncertainFileContent readOneOfFilesInsideZip( const QString & zipFilePath, const QStringList & innerFileNames );
 
+/// Checks whether the zip file contains any of innerFileNames.
+/** Only the directory of the zip is read (no files are decompressed), so this is fast. */
+bool hasAnyOfFilesInsideZip( const QString & zipFilePath, const QStringList & innerFileNames );
+
 
 #endif // ZIP_READER_INCLUDED

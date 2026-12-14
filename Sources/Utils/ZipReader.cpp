@@ -26,6 +26,7 @@ class LoggingZipReader : protected LoggingComponent {
 	LoggingZipReader( QString filePath ) : LoggingComponent( u"ZipReader" ), _filePath( std::move(filePath) ) {}
 
 	UncertainFileContent readOneOfFilesInsideZip( const QStringList & innerFileNames );
+	bool hasAnyOfFilesInsideZip( const QStringList & innerFileNames );
 
  private:
 
@@ -114,6 +115,30 @@ UncertainFileContent LoggingZipReader::readOneOfFilesInsideZip( const QStringLis
 }
 
 
+bool LoggingZipReader::hasAnyOfFilesInsideZip( const QStringList & innerFileNames )
+{
+	if (!fs::isValidFile( _filePath ))
+	{
+		return false;
+	}
+
+	unzFile zipFile = unzOpen( _filePath.toUtf8().constData() );
+	if (!zipFile)
+	{
+		logDebug() << "Cannot open "<<_filePath;
+		return false;
+	}
+	auto zipFileGuard = autoClosable( zipFile, unzClose );
+
+	// same case insensitive comparison as in readOneOfFilesInsideZip
+	for (const QString & innerFileName : innerFileNames)
+	{
+		if (unzLocateFile( zipFile, innerFileName.toUtf8().constData(), 2 ) == UNZ_OK)
+			return true;
+	}
+	return false;
+}
+
 //======================================================================================================================
 // public API
 
@@ -121,4 +146,10 @@ UncertainFileContent readOneOfFilesInsideZip( const QString & zipFilePath, const
 {
 	LoggingZipReader zipReader( zipFilePath );
 	return zipReader.readOneOfFilesInsideZip( innerFileNames );
+}
+
+bool hasAnyOfFilesInsideZip( const QString & zipFilePath, const QStringList & innerFileNames )
+{
+	LoggingZipReader zipReader( zipFilePath );
+	return zipReader.hasAnyOfFilesInsideZip( innerFileNames );
 }
